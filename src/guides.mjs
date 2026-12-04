@@ -79,8 +79,8 @@ export const guides = [
   },
   {
     path: "/best-event-registration-platforms-for-corporate-events",
-    title: "Corporate Event Registration Software: 10 Platforms Compared",
-    description: "Comparing corporate event registration software? Ten platforms event teams and agencies ask about, what each says it does best, and when each fits.",
+    title: "Best Corporate Event Registration Software: 10 Compared",
+    description: "Looking for the best event registration software for corporate teams or agencies? Ten platforms compared, and when each one fits.",
     eyebrow: "Comparison",
     h1: "Event registration platforms for corporate events and agencies: 10 compared",
     itemList: [
