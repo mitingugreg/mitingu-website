@@ -38,7 +38,7 @@ const FROM_EMAIL = env.FROM_EMAIL || "greg.wood@mitingu.com";
 const FROM_NAME = env.FROM_NAME || "Greg Wood, Mitingu";
 const NOTIFY_EMAIL = env.NOTIFY_EMAIL || "greg@mitingu.com";
 const ADMIN_HOST = (env.ADMIN_HOST || "").trim().toLowerCase();
-import { TYPES as RP_TYPES, BOOKING_URL } from "../src/personality.mjs";
+import { TYPES as RP_TYPES, ORDER as RP_ORDER, SEGMENTS, BOOKING_URL } from "../src/personality.mjs";
 
 const ALLOWED_ORIGINS = (env.ALLOWED_ORIGINS || "https://www.mitingu.com,https://mitingu.com")
   .split(",")
@@ -134,6 +134,19 @@ export async function migrate() {
     );
     CREATE INDEX IF NOT EXISTS leads_created_at_idx ON leads (created_at DESC);
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS symptoms TEXT;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS segment TEXT;
+    CREATE TABLE IF NOT EXISTS quiz_events (
+      id BIGSERIAL PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      event TEXT NOT NULL,
+      type TEXT,
+      segment TEXT,
+      utm_source TEXT,
+      utm_medium TEXT,
+      utm_campaign TEXT,
+      utm_content TEXT
+    );
+    CREATE INDEX IF NOT EXISTS quiz_events_created_at_idx ON quiz_events (created_at DESC);
     CREATE TABLE IF NOT EXISTS admin_codes (
       id SERIAL PRIMARY KEY,
       email TEXT NOT NULL,
@@ -236,6 +249,7 @@ export function validateLead(input) {
     personality: clean(input.personality, 60),
     source: clean(input.source, 200) || "personality",
     symptoms: cleanSymptoms(input.symptoms),
+    segment: cleanSegment(input.segment),
   };
   if (!lead.email || !lead.website) {
     return { error: "Please add your work email and website so we can build your demo." };
@@ -268,6 +282,7 @@ function validateBookADemo(input, clean) {
     personality: "",
     source: clean(input.source, 200),
     symptoms: "",
+    segment: null,
   };
   if (!lead.name || !lead.email || !lead.organisation) {
     return { error: "Please add your name, work email and company." };
@@ -277,6 +292,13 @@ function validateBookADemo(input, clean) {
   }
   if (!lead.website) lead.website = domainOf(lead.email);
   return { lead };
+}
+
+// Who they organise events for, from the quiz's 7th question.
+export const SEGMENT_LABELS = { inhouse: "Their own organisation", agency: "Clients", both: "Both" };
+export function cleanSegment(v) {
+  const s = String(v ?? "").trim().toLowerCase();
+  return SEGMENTS.includes(s) ? s : null;
 }
 
 export function cleanSymptoms(v) {
@@ -392,6 +414,7 @@ export function notificationEmail(lead, adminUrl) {
     ["Event name or date", lead.event],
     ["Anything we should know?", lead.notes],
     ["Personality", lead.personality],
+    ["Organises events for", SEGMENT_LABELS[lead.segment] || ""],
     ["Ticked as their week", lead.symptoms],
   ];
   const text = rows.map(([k, v]) => `${k}: ${v || "-"}`).join("\n") + `\n\nAll leads: ${adminUrl}`;
@@ -496,17 +519,17 @@ async function handleDemoRequest(req, res) {
   const pitch = pitchReason(lead);
   if (pitch) {
     const { rows } = await pool.query(
-      `INSERT INTO leads (name, email, organisation, website, event_type, event, notes, personality, source, symptoms, status, internal_note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Sales pitch',$11) RETURNING id`,
-      [lead.name, lead.email, lead.organisation, lead.website, lead.event_type, lead.event, lead.notes, lead.personality, lead.source, lead.symptoms, `Filtered automatically (${pitch}). No emails sent.`],
+      `INSERT INTO leads (name, email, organisation, website, event_type, event, notes, personality, source, symptoms, status, internal_note, segment)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Sales pitch',$11,$12) RETURNING id`,
+      [lead.name, lead.email, lead.organisation, lead.website, lead.event_type, lead.event, lead.notes, lead.personality, lead.source, lead.symptoms, `Filtered automatically (${pitch}). No emails sent.`, lead.segment],
     );
     return sendJson(res, 200, { success: true, id: rows[0].id, token: leadToken(rows[0].id), counted: false }, cors);
   }
 
   const { rows } = await pool.query(
-    `INSERT INTO leads (name, email, organisation, website, event_type, event, notes, personality, source, symptoms)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [lead.name, lead.email, lead.organisation, lead.website, lead.event_type, lead.event, lead.notes, lead.personality, lead.source, lead.symptoms],
+    `INSERT INTO leads (name, email, organisation, website, event_type, event, notes, personality, source, symptoms, segment)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+    [lead.name, lead.email, lead.organisation, lead.website, lead.event_type, lead.event, lead.notes, lead.personality, lead.source, lead.symptoms, lead.segment],
   );
   const saved = rows[0];
   const adminUrl = `https://${ADMIN_HOST || req.headers.host}/admin`;
@@ -628,9 +651,9 @@ async function handleResultEmail(req, res) {
   const source = ("result-email " + String(input.source || "")).trim().slice(0, 200);
   const domain = email.split("@")[1].toLowerCase();
   const { rows } = await pool.query(
-    `INSERT INTO leads (name, email, organisation, website, event_type, personality, source, status, symptoms)
-     VALUES ($5, $1, $2, $2, NULL, $3, $6, 'Result only', $4) RETURNING *`,
-    [email, domain, type.name, symptoms, name, source],
+    `INSERT INTO leads (name, email, organisation, website, event_type, personality, source, status, symptoms, segment)
+     VALUES ($5, $1, $2, $2, NULL, $3, $6, 'Result only', $4, $7) RETURNING *`,
+    [email, domain, type.name, symptoms, name, source, cleanSegment(input.segment)],
   );
   const saved = rows[0];
   sendJson(res, 200, { success: true }, cors);
@@ -655,6 +678,88 @@ async function handleResultEmail(req, res) {
   } catch (e) {
     await pool.query("UPDATE leads SET notify_error = $2 WHERE id = $1", [saved.id, e.message.slice(0, 500)]);
   }
+}
+
+// ---------- Anonymous quiz counter ----------
+// The quiz page posts one small record per event with navigator.sendBeacon, whether or
+// not the visitor accepted cookies (Google Analytics only runs after they do, so it
+// undercounts). Stored: event name, type key, segment, utm_ codes and the time. No IP
+// address, user agent, cookie or any other identifier is stored. The network address is
+// only used in memory, for a rate limit, and is never written anywhere.
+
+export const QUIZ_EVENTS = ["quiz_start", "quiz_complete", "result_view", "book_chat_click", "example_click", "demo_account_click", "generate_lead"];
+export const CTA_EVENTS = ["book_chat_click", "example_click", "demo_account_click", "generate_lead"];
+const QUIZ_ORIGINS = ["https://www.mitingu.com", "https://mitingu.com"];
+const QUIZ_BODY_LIMIT = 2048;
+const QUIZ_HOURLY_LIMIT = 300;
+
+const quizHits = new Map();
+function quizRateLimited(req) {
+  const key = clientIp(req);
+  const now = Date.now();
+  const recent = (quizHits.get(key) || []).filter((t) => now - t < 3600_000);
+  recent.push(now);
+  quizHits.set(key, recent);
+  if (quizHits.size > 5000) quizHits.clear();
+  return recent.length > QUIZ_HOURLY_LIMIT;
+}
+
+function quizCors(req) {
+  const origin = req.headers.origin;
+  if (origin && QUIZ_ORIGINS.includes(origin)) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Max-Age": "86400",
+      Vary: "Origin",
+      "Cache-Control": "no-store",
+    };
+  }
+  return { Vary: "Origin", "Cache-Control": "no-store" };
+}
+
+export function cleanQuizEvent(input) {
+  const event = String(input?.event ?? "").trim();
+  if (!QUIZ_EVENTS.includes(event)) return null;
+  const type = String(input.type ?? "").trim();
+  const utm = (v) => {
+    const s = String(v ?? "").trim().slice(0, 100);
+    return s || null;
+  };
+  return {
+    event,
+    type: Object.hasOwn(RP_TYPES, type) ? type : null,
+    segment: cleanSegment(input.segment),
+    utm_source: utm(input.utm_source),
+    utm_medium: utm(input.utm_medium),
+    utm_campaign: utm(input.utm_campaign),
+    utm_content: utm(input.utm_content),
+  };
+}
+
+async function handleQuizEvent(req, res) {
+  const cors = quizCors(req);
+  if (req.method === "OPTIONS") return send(res, 204, "", cors);
+  if (req.method !== "POST") return send(res, 405, "Method not allowed", cors);
+  if (!QUIZ_ORIGINS.includes(req.headers.origin)) return send(res, 403, "Not allowed", cors);
+  if (quizRateLimited(req)) return send(res, 429, "Too many requests", cors);
+  if (Number(req.headers["content-length"] || 0) > QUIZ_BODY_LIMIT) return send(res, 413, "Too large", { ...cors, Connection: "close" });
+  let input;
+  try {
+    // sendBeacon posts the JSON as text/plain, so parse it whatever the content type.
+    input = JSON.parse((await readBody(req, QUIZ_BODY_LIMIT)) || "{}");
+  } catch (e) {
+    return send(res, e.status || 400, e.status === 413 ? "Too large" : "Bad request", cors);
+  }
+  const ev = cleanQuizEvent(input);
+  if (!ev) return send(res, 204, "", cors); // unknown event names are ignored
+  await pool.query(
+    `INSERT INTO quiz_events (event, type, segment, utm_source, utm_medium, utm_campaign, utm_content)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [ev.event, ev.type, ev.segment, ev.utm_source, ev.utm_medium, ev.utm_campaign, ev.utm_content],
+  );
+  return send(res, 204, "", cors);
 }
 
 // ---------- Admin ----------
@@ -801,6 +906,7 @@ function adminPage(leads, counts, filter, flash, signedInAs) {
         <dt>Event name or date</dt><dd>${esc(l.event || "-")}</dd>
         <dt>Received</dt><dd>${esc(fmtDate(l.created_at))}</dd>
         ${l.notes ? `<dt>Their notes</dt><dd style="white-space:pre-line">${esc(l.notes)}</dd>` : ""}
+        ${l.segment ? `<dt>Organises events for</dt><dd>${esc(SEGMENT_LABELS[l.segment] || l.segment)}</dd>` : ""}
         ${l.symptoms ? `<dt>Ticked as their week</dt><dd style="white-space:pre-line">${esc(l.symptoms)}</dd>` : ""}
         ${isBookADemo(l) ? `<dt>How they came in</dt><dd>Book a Demo form (${esc(l.source.replace(/^book-a-demo ?/, "") || "/book-a-demo")})</dd>` : ""}
         ${String(l.source || "").startsWith("result-email") ? `<dt>How they came in</dt><dd>Took the quiz and asked for their full profile by email (${esc(l.source.replace(/^result-email ?/, "") || "personality")})</dd>` : ""}
@@ -888,13 +994,118 @@ button.link{background:none;color:#087b83;padding:0;text-decoration:underline;fo
   <div class="who-am-i"><span>${esc(signedInAs)}</span><form method="post" action="/admin/logout"><button type="submit" class="link">Sign out</button></form></div>
 </div></header>
 <main class="wrap">
-  <div class="head"><h1>Demo requests</h1><a class="csv" href="/admin/leads.csv${filter ? `?status=${encodeURIComponent(filter)}` : ""}">Download CSV</a></div>
+  <div class="head"><h1>Demo requests</h1><span><a class="csv" href="/admin/quiz">Quiz stats</a> <a class="csv" href="/admin/leads.csv${filter ? `?status=${encodeURIComponent(filter)}` : ""}">Download CSV</a></span></div>
   ${flash ? `<p class="flash" role="status">${esc(flash)}</p>` : ""}
   <nav class="tabs" aria-label="Filter by status">${tabs}</nav>
   <div class="list">
     ${leads.length ? `<div class="cols" aria-hidden="true"><span>Organisation</span><span>Personality</span><span>Event type</span><span>Received</span><span>Status</span><span></span></div>` : ""}
     ${rows}
   </div>
+</main>
+</body></html>`;
+}
+
+const QUIZ_RANGES = { "7": "Last 7 days", "30": "Last 30 days", all: "All time" };
+const QUIZ_COLS = [
+  ["quiz_start", "Started"],
+  ["quiz_complete", "Completed"],
+  ["result_view", "Results viewed"],
+  ["book_chat_click", "Chat clicks"],
+  ["example_click", "Example clicks"],
+  ["demo_account_click", "Demo account clicks"],
+  ["generate_lead", "Demo site requests"],
+];
+
+export async function quizStats(range) {
+  const where = range === "all" ? "" : `WHERE created_at > now() - interval '${range === "7" ? 7 : 30} days'`;
+  const q = (dim) =>
+    pool.query(`SELECT COALESCE(${dim}, '') AS d, event, count(*)::int AS n FROM quiz_events ${where} GROUP BY 1, 2`).then((r) => r.rows);
+  const [byEvent, byType, bySegment, byCampaign] = await Promise.all([
+    pool.query(`SELECT event, count(*)::int AS n FROM quiz_events ${where} GROUP BY 1`).then((r) => r.rows),
+    q("type"),
+    q("segment"),
+    q("utm_campaign"),
+  ]);
+  const events = Object.fromEntries(QUIZ_EVENTS.map((e) => [e, 0]));
+  for (const r of byEvent) events[r.event] = r.n;
+  const pivot = (rows) => {
+    const out = {};
+    for (const r of rows) {
+      out[r.d] ||= Object.fromEntries(QUIZ_EVENTS.map((e) => [e, 0]));
+      out[r.d][r.event] = r.n;
+    }
+    return out;
+  };
+  const cta = CTA_EVENTS.reduce((a, e) => a + events[e], 0);
+  return { events, cta, byType: pivot(byType), bySegment: pivot(bySegment), byCampaign: pivot(byCampaign) };
+}
+
+function quizPage(stats, range, signedInAs) {
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "-");
+  const ctaOf = (row) => CTA_EVENTS.reduce((a, e) => a + (row[e] || 0), 0);
+  const table = (title, pivot, label, order = []) => {
+    const keys = [...order.filter((k) => pivot[k]), ...Object.keys(pivot).filter((k) => !order.includes(k)).sort()];
+    const rows = keys.length
+      ? keys
+          .map(
+            (k) =>
+              `<tr><th scope="row">${esc(label(k))}</th>${QUIZ_COLS.map(([e]) => `<td>${pivot[k][e] || 0}</td>`).join("")}<td><strong>${ctaOf(pivot[k])}</strong></td></tr>`,
+          )
+          .join("")
+      : `<tr><td colspan="${QUIZ_COLS.length + 2}" class="empty">Nothing yet.</td></tr>`;
+    return `<section><h2>${esc(title)}</h2><div class="scroll"><table><thead><tr><th></th>${QUIZ_COLS.map(([, l]) => `<th>${esc(l)}</th>`).join("")}<th>All CTA clicks</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  };
+  const e = stats.events;
+  const tabs = Object.entries(QUIZ_RANGES)
+    .map(([k, l]) => `<a class="tab${k === range ? " on" : ""}" href="/admin/quiz?range=${k}"${k === range ? ' aria-current="page"' : ""}>${esc(l)}</a>`)
+    .join("");
+  return `<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>Quiz stats | Mitingu leads</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7f2;color:#151716;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:#087b83}
+.bar{background:#fff;border-bottom:1px solid #e3e8e5;border-top:4px solid #f2b233}
+.bar-in,.wrap{width:min(1120px,calc(100% - 32px));margin:0 auto}
+.bar-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;color:#151716;text-decoration:none;font-weight:700}
+.brand img{height:22px;width:auto;display:block}.brand span{padding-left:10px;border-left:1px solid #d9e1dc;color:#5d6562;font-weight:600}
+.who-am-i{display:flex;align-items:center;gap:12px;font-size:.85rem;color:#5d6562}.who-am-i form{margin:0}
+button.link{font:inherit;background:none;border:0;color:#087b83;padding:0;text-decoration:underline;font-weight:600;cursor:pointer}
+.wrap{padding:28px 0 64px}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+h1{margin:0;font-size:1.5rem;letter-spacing:-.01em}h2{margin:28px 0 10px;font-size:1.05rem}
+.note{margin:0 0 16px;color:#5d6562;font-size:.88rem;max-width:760px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.tab{display:inline-flex;padding:5px 11px;border-radius:999px;color:#3d4542;text-decoration:none;font-size:.85rem;font-weight:600}.tab:hover{background:#eaefec}.tab.on{background:#151716;color:#fff}
+.funnel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.step{background:#fff;border:1px solid #e3e8e5;border-radius:12px;padding:16px 18px}
+.step b{display:block;font-size:1.8rem;line-height:1.1}.step span{color:#5d6562;font-size:.85rem}.step em{display:block;margin-top:4px;font-style:normal;color:#087b83;font-weight:700;font-size:.85rem}
+.scroll{overflow-x:auto;background:#fff;border:1px solid #e3e8e5;border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{padding:9px 12px;text-align:right;border-bottom:1px solid #eef1ef;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}thead th{color:#7a837f;font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}.empty{text-align:center;color:#5d6562}
+@media (max-width:760px){.funnel{grid-template-columns:1fr}.who-am-i span,.brand span{display:none}}
+</style></head><body>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="/admin"><img src="https://www.mitingu.com/assets/mitingu-logo.png" alt="Mitingu" width="72" height="22"><span>Leads</span></a>
+  <div class="who-am-i"><a href="/admin">Demo requests</a><span>${esc(signedInAs)}</span><form method="post" action="/admin/logout"><button type="submit" class="link">Sign out</button></form></div>
+</div></header>
+<main class="wrap">
+  <div class="head"><h1>Quiz stats</h1></div>
+  <p class="note">Anonymous counts from the registration personality quiz, recorded whether or not visitors accept cookies. No names, addresses or identifiers, so these are counts of events, not of people: someone who clicks twice counts twice.</p>
+  <nav class="tabs" aria-label="Date range">${tabs}</nav>
+  <section><h2>Funnel</h2><div class="funnel">
+    <div class="step"><b>${e.quiz_start}</b><span>Started the quiz</span></div>
+    <div class="step"><b>${e.quiz_complete}</b><span>Completed it</span><em>${pct(e.quiz_complete, e.quiz_start)} of starts</em></div>
+    <div class="step"><b>${stats.cta}</b><span>Clicked a call to action</span><em>${pct(stats.cta, e.quiz_complete)} of completions</em></div>
+  </div></section>
+  ${table("By event", { "All events": e }, (k) => k)}
+  ${table("By type", stats.byType, (k) => (k ? RP_TYPES[k]?.name || k : "No type (quiz start)"), RP_ORDER)}
+  ${table("By who they organise for", stats.bySegment, (k) => (k ? SEGMENT_LABELS[k] || k : "Not answered (quiz start or a shared link)"), SEGMENTS)}
+  ${table("By campaign (utm_campaign)", stats.byCampaign, (k) => k || "No campaign")}
 </main>
 </body></html>`;
 }
@@ -1066,13 +1277,18 @@ async function handleAdmin(req, res, url) {
 
   if (path === "/admin/leads.csv") {
     const { rows } = await pool.query(`SELECT * FROM leads ${where} ORDER BY created_at DESC`, params);
-    const cols = ["id", "created_at", "status", "name", "email", "organisation", "website", "event_type", "event", "notes", "personality", "internal_note", "confirmation_sent_at"];
+    const cols = ["id", "created_at", "status", "name", "email", "organisation", "website", "event_type", "event", "notes", "personality", "segment", "internal_note", "confirmation_sent_at"];
     const csv = [cols.join(","), ...rows.map((r) => cols.map((c) => csvCell(r[c] instanceof Date ? r[c].toISOString() : r[c])).join(","))].join("\r\n");
     return send(res, 200, "﻿" + csv, {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="mitingu-leads-${new Date().toISOString().slice(0, 10)}.csv"`,
       "Cache-Control": "no-store",
     });
+  }
+
+  if (path === "/admin/quiz") {
+    const range = Object.hasOwn(QUIZ_RANGES, url.searchParams.get("range")) ? url.searchParams.get("range") : "30";
+    return send(res, 200, quizPage(await quizStats(range), range, session.email), adminHeaders);
   }
 
   if (path === "/admin" || path === "/admin/") {
@@ -1098,6 +1314,7 @@ export const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/demo-requests") return await handleDemoRequest(req, res);
     if (url.pathname === "/api/demo-requests/details") return await handleLeadDetails(req, res);
     if (url.pathname === "/api/result-email") return await handleResultEmail(req, res);
+    if (url.pathname === "/api/quiz-events") return await handleQuizEvent(req, res);
     const isAdminPath = url.pathname === "/" || url.pathname === "/admin" || url.pathname.startsWith("/admin/");
     const host = String(req.headers.host || "").toLowerCase();
     if (isAdminPath && ADMIN_HOST && host !== ADMIN_HOST && req.method === "GET") {

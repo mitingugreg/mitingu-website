@@ -19,6 +19,7 @@ globalThis.fetch = async (url, opts) => {
 
 const { server, migrate, pool } = await import("./server.mjs");
 await pool.query("DROP TABLE IF EXISTS leads");
+await pool.query("DROP TABLE IF EXISTS quiz_events");
 await migrate();
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -35,7 +36,7 @@ const good = {
   event_type: "Awards or gala",
   event: "Spring dinner, March",
   notes: "80 guests, free",
-  personality: "The Shopkeeper",
+  personality: "The Fast Mover",
 };
 const post = (body, headers = {}) =>
   realFetch(`${base}/api/demo-requests`, {
@@ -66,7 +67,7 @@ check("Confirmation email sent to visitor", !!conf && conf.subject === "Your Mit
 check("Confirmation from greg.wood@mitingu.com", conf?.from.email === "greg.wood@mitingu.com");
 check("Confirmation names the sample event and the one-working-day promise", conf?.content[0].value.includes("your organisation's branding, with a sample awards evening") && conf?.content[0].value.includes("within one working day"));
 check("Confirmation greets by first name", conf?.content[0].value.startsWith("Hi Sam,"));
-check("Notification email to Greg with subject", note?.subject === "Demo site request: Kestrel Park (Shopkeeper)");
+check("Notification email to Greg with subject", note?.subject === "Demo site request: Kestrel Park (Fast Mover)");
 check("Notification reply-to is the visitor", note?.reply_to.email === good.email);
 check("Notification lists every field", ["Spring dinner, March", "80 guests, free", "kestrelpark.co.uk", "Awards or gala"].every((s) => note?.content[0].value.includes(s)));
 check("Send times recorded", !!rows[0].confirmation_sent_at && !!rows[0].notified_at);
@@ -85,7 +86,7 @@ check("Blank email rejected", r.status === 400);
 
 // Short form: just email, website and event type, plus ticked symptoms
 r = await post(
-  { email: "alex@harbour.example", website: "https://www.harbour-events.co.uk/about", event_type: "Conference or summit", personality: "The Technician", symptoms: ["Half your inbox is guests asking whether they're actually booked on.", "  ", "The list on the door was printed the night before, and it's already wrong."] },
+  { email: "alex@harbour.example", website: "https://www.harbour-events.co.uk/about", event_type: "Conference or summit", personality: "The Eagle Eye", symptoms: ["Half your inbox is guests asking whether they're actually booked on.", "  ", "The list on the door was printed the night before, and it's already wrong."] },
   { ip: "4.4.4.2" },
 );
 j = await r.json();
@@ -94,10 +95,22 @@ let short = (await pool.query("SELECT * FROM leads WHERE email = 'alex@harbour.e
 check("Short form accepted with only email, website and event type", r.status === 200 && j.success && !!short);
 check("Organisation filled in from the website", short?.organisation === "harbour-events.co.uk");
 check("Ticked symptoms stored, blanks dropped", short?.symptoms === "Half your inbox is guests asking whether they're actually booked on.\nThe list on the door was printed the night before, and it's already wrong.");
-const shortNote = sent.find((m) => m.subject === "Demo site request: harbour-events.co.uk (Technician)");
+const shortNote = sent.find((m) => m.subject === "Demo site request: harbour-events.co.uk (Eagle Eye)");
 check("Notification includes the ticked symptoms", !!shortNote && shortNote.content[0].value.includes("printed the night before"));
 const shortConf = sent.find((m) => m.personalizations[0].to[0].email === "alex@harbour.example");
 check("Confirmation greets 'Hi there' when no name given", shortConf?.content[0].value.startsWith("Hi there,"));
+
+// Who they organise events for (quiz question 7), saved with the lead
+r = await post({ email: "kim@agency.example", website: "agency.example", personality: "The Ringmaster", segment: "agency", source: "personality-quiz" }, { ip: "4.4.5.1" });
+await wait(150);
+let segLead = (await pool.query("SELECT * FROM leads WHERE email = 'kim@agency.example'")).rows[0];
+check("Segment: saved with a quiz lead", r.status === 200 && segLead?.segment === "agency");
+check("Segment: Greg's notification says who they organise for", sent.some((m) => m.subject === "Demo site request: agency.example (Ringmaster)" && m.content[0].value.includes("Organises events for: Clients")));
+await post({ email: "lee@odd.example", website: "odd.example", segment: "hacker" }, { ip: "4.4.5.2" });
+await wait(100);
+segLead = (await pool.query("SELECT * FROM leads WHERE email = 'lee@odd.example'")).rows[0];
+check("Segment: unknown value stored as empty", !!segLead && segLead.segment === null);
+check("Segment: lead without one (older quiz page) still accepted", short?.segment === null);
 
 // Optional details from the thank-you screen
 const details = (body, ip = "4.4.4.3") =>
@@ -126,10 +139,10 @@ const resultPost = (body, ip = "4.4.4.4") =>
 r = await resultPost({ email: "jo@acme.example", name: "Jo Bloggs", personality: "builder", source: "personality utm_source=email&utm_campaign=nov" });
 await wait(150);
 const resLead = (await pool.query("SELECT * FROM leads WHERE email = 'jo@acme.example'")).rows[0];
-check("Result email: light lead stored as Result only, with name and campaign", r.status === 200 && resLead?.status === "Result only" && resLead.source === "result-email personality utm_source=email&utm_campaign=nov" && resLead.personality === "The Builder" && resLead.name === "Jo Bloggs");
+check("Result email: light lead stored as Result only, with name and campaign", r.status === 200 && resLead?.status === "Result only" && resLead.source === "result-email personality utm_source=email&utm_campaign=nov" && resLead.personality === "The Showrunner" && resLead.name === "Jo Bloggs");
 const resMail = sent.find((m) => m.personalizations[0].to[0].email === "jo@acme.example");
-check("Profile email has superpower, time, quick win and the booking link", !!resMail && resMail.subject === "Your registration personality: The Builder" && resMail.content[0].value.startsWith("Hi Jo,") && ["You care how it looks", "Waiting for the one person", "anyone on the team can update", "calendar.app.google"].every((x) => resMail.content[0].value.includes(x)));
-check("Greg told about the result request", sent.some((m) => m.subject === "Result emailed: acme.example (Builder)"));
+check("Profile email has superpower, time, quick win and the booking link", !!resMail && resMail.subject === "Your registration personality: The Showrunner" && resMail.content[0].value.startsWith("Hi Jo,") && ["You care how it looks", "Waiting for the one person", "anyone on your team can update", "calendar.app.google"].every((x) => resMail.content[0].value.includes(x)));
+check("Greg told about the result request", sent.some((m) => m.subject === "Result emailed: acme.example (Showrunner)"));
 r = await resultPost({ email: "jo@acme.example", personality: "nonsense" });
 check("Result email refuses an unknown personality", r.status === 400);
 r = await resultPost({ email: "not-an-email", personality: "builder" });
@@ -306,6 +319,72 @@ r = await realFetch(`${base}/admin/leads.csv`, { headers: { Cookie: session } })
 const csv = await r.text();
 check("CSV export downloads", r.status === 200 && (r.headers.get("content-type") || "").includes("text/csv") && csv.includes("Kestrel Park"));
 check("CSV blocks spreadsheet formulas", csv.includes(`"'=HYPERLINK`));
+
+// Anonymous quiz counter (/api/quiz-events)
+const beacon = (body, { origin = "https://www.mitingu.com", ip = "7.7.7.1", type = "text/plain;charset=UTF-8", method = "POST", raw } = {}) =>
+  realFetch(`${base}/api/quiz-events`, {
+    method,
+    headers: { "Content-Type": type, ...(origin ? { Origin: origin } : {}), "X-Forwarded-For": ip, "User-Agent": "Mozilla/5.0 TestBrowser" },
+    ...(method === "POST" ? { body: raw ?? JSON.stringify(body) } : {}),
+  });
+const quizCount = async () => (await pool.query("SELECT count(*)::int n FROM quiz_events")).rows[0].n;
+r = await realFetch(`${base}/api/quiz-events`, { method: "OPTIONS", headers: { Origin: "https://www.mitingu.com" } });
+check("Quiz events: preflight allows www.mitingu.com", r.status === 204 && r.headers.get("access-control-allow-origin") === "https://www.mitingu.com");
+r = await realFetch(`${base}/api/quiz-events`, { method: "OPTIONS", headers: { Origin: "https://mitingu.com" } });
+check("Quiz events: preflight allows mitingu.com", r.headers.get("access-control-allow-origin") === "https://mitingu.com");
+r = await realFetch(`${base}/api/quiz-events`, { method: "OPTIONS", headers: { Origin: "https://evil.example" } });
+check("Quiz events: preflight refuses other sites", !r.headers.get("access-control-allow-origin"));
+r = await beacon({ event: "quiz_complete", type: "builder", segment: "agency", utm_source: "linkedin", utm_medium: "social", utm_campaign: "dec-quiz", utm_content: "post-1" });
+let qe = (await pool.query("SELECT * FROM quiz_events ORDER BY id DESC LIMIT 1")).rows[0];
+check("Quiz events: sendBeacon-style text/plain JSON stored", r.status === 204 && qe?.event === "quiz_complete" && qe.type === "builder" && qe.segment === "agency" && qe.utm_source === "linkedin" && qe.utm_medium === "social" && qe.utm_campaign === "dec-quiz" && qe.utm_content === "post-1" && !!qe.created_at);
+check("Quiz events: no cookie set", !r.headers.get("set-cookie"));
+const qcols = (await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'quiz_events' ORDER BY ordinal_position")).rows.map((x) => x.column_name).join(",");
+check("Quiz events: table holds no IP, user agent or identifier", qcols === "id,created_at,event,type,segment,utm_source,utm_medium,utm_campaign,utm_content", qcols);
+let n0 = await quizCount();
+r = await beacon({ event: "page_view", type: "builder" });
+check("Quiz events: unknown event names ignored", r.status === 204 && (await quizCount()) === n0);
+r = await beacon({ event: "result_view", type: "<script>", segment: "hacker", utm_campaign: "x".repeat(300) });
+qe = (await pool.query("SELECT * FROM quiz_events ORDER BY id DESC LIMIT 1")).rows[0];
+check("Quiz events: unknown type and segment stored as empty, long codes cut to 100", qe.event === "result_view" && qe.type === null && qe.segment === null && qe.utm_campaign.length === 100);
+r = await beacon({ event: "quiz_start" }, { type: "application/json" });
+check("Quiz events: JSON content type also accepted", r.status === 204 && (await quizCount()) === n0 + 2);
+n0 = await quizCount();
+r = await beacon({ event: "quiz_start" }, { origin: "https://evil.example" });
+check("Quiz events: other sites refused", r.status === 403 && !r.headers.get("access-control-allow-origin") && (await quizCount()) === n0);
+r = await beacon({ event: "quiz_start" }, { origin: "" });
+check("Quiz events: requests without an Origin refused", r.status === 403 && (await quizCount()) === n0);
+r = await beacon(null, { raw: JSON.stringify({ event: "quiz_start", pad: "x".repeat(3000) }) });
+check("Quiz events: oversized body refused", r.status === 413 && (await quizCount()) === n0);
+r = await beacon(null, { raw: "{not json" });
+check("Quiz events: bad JSON refused", r.status === 400 && (await quizCount()) === n0);
+r = await beacon(null, { method: "GET" });
+check("Quiz events: GET not allowed", r.status === 405);
+for (let i = 0; i < 301; i++) last = await beacon({ event: "not_counted" }, { ip: "7.7.7.99" });
+check("Quiz events: rate limited after 300 an hour from one network", last.status === 429);
+
+// Admin quiz stats page
+await pool.query("DELETE FROM quiz_events");
+await pool.query(`INSERT INTO quiz_events (event, type, segment, utm_campaign, created_at) VALUES
+  ('quiz_start', NULL, NULL, 'dec-quiz', now()), ('quiz_start', NULL, NULL, 'dec-quiz', now()), ('quiz_start', NULL, NULL, NULL, now()), ('quiz_start', NULL, NULL, NULL, now()),
+  ('quiz_complete', 'builder', 'agency', 'dec-quiz', now()), ('quiz_complete', 'juggler', 'inhouse', NULL, now()),
+  ('result_view', 'builder', 'agency', 'dec-quiz', now()), ('result_view', 'juggler', 'inhouse', NULL, now()), ('result_view', 'stickler', NULL, NULL, now()),
+  ('demo_account_click', 'builder', 'agency', 'dec-quiz', now()),
+  ('quiz_start', NULL, NULL, 'old-campaign', now() - interval '10 days')`);
+r = await realFetch(`${base}/admin/quiz`, { redirect: "manual" });
+check("Quiz stats need sign-in", r.status === 303 && r.headers.get("location") === "/admin/login");
+r = await realFetch(`${base}/admin`, { headers: { Cookie: session } });
+check("Admin links to quiz stats", (await r.text()).includes('href="/admin/quiz"'));
+r = await realFetch(`${base}/admin/quiz?range=7`, { headers: { Cookie: session } });
+html = await r.text();
+check("Quiz stats: funnel for the last 7 days", r.status === 200 && html.includes("<b>4</b><span>Started the quiz") && html.includes("<b>2</b><span>Completed it</span><em>50% of starts") && html.includes("<b>1</b><span>Clicked a call to action</span><em>50% of completions"));
+check("Quiz stats: by type uses the new names", html.includes("The Showrunner") && html.includes("The Ringmaster") && html.includes("The Steady Hand"));
+check("Quiz stats: by segment and campaign", html.includes(">Clients<") && html.includes(">Their own organisation<") && html.includes(">dec-quiz<") && !html.includes("old-campaign"));
+check("Quiz stats: not indexable or cacheable", (r.headers.get("x-robots-tag") || "").includes("noindex") && r.headers.get("cache-control") === "no-store");
+r = await realFetch(`${base}/admin/quiz?range=all`, { headers: { Cookie: session } });
+html = await r.text();
+check("Quiz stats: all time includes older events", html.includes("<b>5</b><span>Started the quiz") && html.includes(">old-campaign<"));
+r = await realFetch(`${base}/admin/leads.csv`, { headers: { Cookie: session } });
+check("CSV includes the segment column", (await r.text()).split("\r\n")[0].split(",").includes("segment"));
 
 // Sign out
 r = await formPost("/admin/logout", {}, session);

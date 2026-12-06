@@ -2,7 +2,7 @@
 //
 // Rebuilt 25 Nov 2026 from Greg's brief ("Brief: Mitingu registration
 // personality quiz page") and its design mock-up. One job: get event organisers
-// through a 30-second, six-question quiz to their result, then make it easy to
+// through a 30-second, seven-question quiz to their result, then make it easy to
 // book a 15-minute chat with Greg.
 //
 // All wording lives in TYPES, QUESTIONS and the markup below. The browser
@@ -15,34 +15,34 @@ export const EXAMPLE_EMAIL = "greg@mitingu.com";
 
 export const TYPES = {
   stickler: {
-    name: "The Stickler",
-    short: "Stickler",
+    name: "The Steady Hand",
+    short: "Steady Hand",
     code: "ST-01",
     colour: "#2EC4B6",
     shadow: "#1B7F76",
     icon: "clipboard",
     tag: "Same platform every year, same workarounds every time the brief changes.",
-    superpower: "You know your system inside out, and you get it done.",
+    superpower: "Same reliable process, every single time.",
     time: "Working around it every time a brief doesn't fit.",
-    win: "Let the registration flex to the event, not the other way round.",
+    win: "Let the registration bend to the brief, not the other way round. When a brief needs something new, that's the piece we build.",
     cta: "Want the platform to bend for once?",
   },
   technician: {
-    name: "The Technician",
-    short: "Technician",
+    name: "The Eagle Eye",
+    short: "Eagle Eye",
     code: "TE-02",
     colour: "#FFD23F",
     shadow: "#B38F00",
     icon: "grid",
     tag: "Spreadsheets, forms and fifty “did you get my email?” emails.",
-    superpower: "Nothing gets past you.",
+    superpower: "Nothing gets past you. Nothing.",
     time: "Spreadsheets, merges and chasing replies.",
-    win: "One place for every registration, so the lists build themselves.",
+    win: "One place for every registration, so the lists build themselves, and a person to call when the numbers don't add up.",
     cta: "Want to close a few tabs?",
   },
   builder: {
-    name: "The Builder",
-    short: "Builder",
+    name: "The Showrunner",
+    short: "Showrunner",
     code: "BU-03",
     colour: "#FF8A5B",
     shadow: "#B85A33",
@@ -50,33 +50,33 @@ export const TYPES = {
     tag: "A lovely site that only one person knows how to change.",
     superpower: "You care how it looks, and it shows.",
     time: "Waiting for the one person who can change it.",
-    win: "A setup anyone on the team can update in minutes.",
+    win: "A setup anyone on your team can update in minutes. When it needs something no template can do, we build it with you.",
     cta: "Want to make the changes yourself?",
   },
   shopkeeper: {
-    name: "The Shopkeeper",
-    short: "Shopkeeper",
+    name: "The Fast Mover",
+    short: "Fast Mover",
     code: "SK-04",
     colour: "#B9A6FF",
     shadow: "#7C66CC",
     icon: "bag",
     tag: "Event places sold like T-shirts, with dietary needs in the “notes” box.",
-    superpower: "You sell places quickly and simply.",
+    superpower: "Places sold, doors open, job done.",
     time: "Reading notes boxes and fixing who's actually coming.",
-    win: "Ask the right questions for each guest type when they register.",
+    win: "Ask each guest type the right questions as they book. We'll set up the awkward ones with you.",
     cta: "Want to know who's actually coming?",
   },
   juggler: {
-    name: "The Juggler",
-    short: "Juggler",
+    name: "The Ringmaster",
+    short: "Ringmaster",
     code: "JG-05",
     colour: "#FF5CA8",
     shadow: "#A8306B",
     icon: "juggle",
     tag: "All of the above, sometimes in the same week.",
-    superpower: "Calm under pressure. You make it work.",
+    superpower: "Calm in the middle, everything in the air.",
     time: "Stitching forms, spreadsheets and inboxes together.",
-    win: "Every guest type through one registration, each with its own questions.",
+    win: "Every guest type through one registration, and someone else running the check-in desk on the day.",
     cta: "Want to drop a few plates?",
   },
 };
@@ -86,8 +86,11 @@ export const ORDER = ["stickler", "technician", "builder", "shopkeeper", "juggle
 // Old result links (before 12 Nov 2026) still open the matching result.
 export const OLD_KEYS = { "platform-loyalist": "stickler", "spreadsheet-wrangler": "technician", "bespoke-builder": "builder" };
 
-// Answers A-D score Stickler, Technician, Builder, Shopkeeper. The most-picked
-// type wins; a tie, or picking all four, makes a Juggler.
+// Internal keys (stickler, technician, builder, shopkeeper, juggler) are kept from the
+// first version so shared result links keep working; only the display names changed
+// (6 Dec 2026: Steady Hand, Eagle Eye, Showrunner, Fast Mover, Ringmaster).
+// Answers A-D score stickler, technician, builder, shopkeeper. The most-picked
+// type wins; a tie, or picking all four, makes a juggler (the Ringmaster).
 export const ANSWER_TYPES = ["stickler", "technician", "builder", "shopkeeper"];
 export const QUESTIONS = [
   {
@@ -121,6 +124,35 @@ export const QUESTIONS = [
   },
 ];
 
+// The 7th question doesn't score: it tells us who they organise events for, and
+// picks the call to action on the result page.
+export const SEGMENT_QUESTION = {
+  q: "Who do you organise events for?",
+  a: [
+    ["inhouse", "My own organisation"],
+    ["agency", "Clients"],
+    ["both", "Both"],
+  ],
+};
+export const SEGMENTS = SEGMENT_QUESTION.a.map(([key]) => key);
+
+// Result-page call to action for each answer to the 7th question. "both" uses the
+// agency version; a shared result link with no answer uses the in-house version.
+export const SEGMENT_CTA = {
+  inhouse: {
+    text: "Tell us about the event on your mind. We'll show you how we'd set up its registration, in 15 minutes, no hard sell.",
+    main: { label: "Book a 15-minute chat", kind: "book", ev: "book_chat_click" },
+    alt: { label: "Or send me an example", kind: "example", ev: "example_click" },
+  },
+  agency: {
+    text: "Try it with your next client brief: we'll set you up with a demo account in your own branding to build an event in. No hard sell.",
+    main: { label: "Get a demo account in your branding", kind: "account", ev: "demo_account_click" },
+    alt: { label: "Or book a 15-minute chat", kind: "book", ev: "book_chat_click" },
+  },
+};
+SEGMENT_CTA.both = SEGMENT_CTA.agency;
+export const TOTAL_QUESTIONS = QUESTIONS.length + 1;
+
 export function scoreAnswers(answers) {
   const counts = {};
   for (const key of answers) counts[key] = (counts[key] || 0) + 1;
@@ -136,14 +168,14 @@ export const personalityPath = "/personality";
 
 export const personalityMeta = [
   "What's your registration personality?",
-  "A 30-second quiz for event organisers. Answer six quick questions, meet your registration personality, and see where your setup quietly eats your time.",
+  "A 30-second quiz for event organisers. Answer seven quick questions, meet your registration personality, and see where your setup quietly eats your time.",
 ];
 
 // Questions answered on the page (also published as FAQPage structured data).
 export const personalityFaqs = [
   [
     "What is a registration personality?",
-    "A light-hearted way of describing how an event team runs registration. Mitingu sees five common set-ups: the Stickler, the Technician, the Builder, the Shopkeeper and the Juggler. Each one works, up to the point where it quietly starts eating the team's time.",
+    "A light-hearted way of describing how an event team runs registration. Mitingu sees five common set-ups: the Steady Hand, the Eagle Eye, the Showrunner, the Fast Mover and the Ringmaster. Each one works, up to the point where it quietly starts eating the team's time.",
   ],
   [
     "What are the five registration personalities?",
@@ -151,7 +183,7 @@ export const personalityFaqs = [
   ],
   [
     "How does the registration personality quiz work?",
-    "Six quick questions, one tap each. Each answer points to one of four set-ups, and the one you pick most often is your result. A tie, or a real mix of all four, makes you a Juggler. It takes about 30 seconds and you see your result straight away, with no sign-up.",
+    "Seven quick questions, one tap each. In the first six, each answer points to one of four set-ups, and the one you pick most often is your result. A tie, or a real mix of all four, makes you a Ringmaster. The last question asks who you organise events for, so we can suggest the right next step. It takes about 30 seconds and you see your result straight away, with no sign-up.",
   ],
   [
     "What happens after the quiz?",
@@ -226,9 +258,12 @@ export function renderPersonalityPage(site = {}) {
     oldKeys: OLD_KEYS,
     answerTypes: ANSWER_TYPES,
     questions: QUESTIONS,
+    segmentQuestion: SEGMENT_QUESTION,
+    total: TOTAL_QUESTIONS,
     icons: ICON_PATHS,
     bookingUrl: BOOKING_URL,
     exampleEmail: EXAMPLE_EMAIL,
+    segmentCta: SEGMENT_CTA,
     leadsBase: leadsEndpoint.replace(/\/api\/demo-requests$/, ""),
     pageUrl: "https://www.mitingu.com/personality",
   };
@@ -245,7 +280,7 @@ export function renderPersonalityPage(site = {}) {
       ${CONFETTI}
       <p class="pq-tag">30-second quiz</p>
       <h1 id="pq-title">What's your <span>registration</span> personality?</h1>
-      <p class="pq-lede">Every event organiser has one. Answer six quick questions, meet your type, and see where your setup quietly eats your time.</p>
+      <p class="pq-lede">Every event organiser has one. Answer seven quick questions, meet your type, and see where your setup quietly eats your time.</p>
       <a class="pq-pill pq-pill-pink pq-pill-big" href="#quiz" data-start>Find out now →</a>
       <p class="pq-small">No sign-up needed to see your result.</p>
     </div>
@@ -267,7 +302,7 @@ export function renderPersonalityPage(site = {}) {
     </div>
 
     <div class="pq-how pq-wrap">
-      <div><span style="color:#FFD23F">1</span><h3>Answer six questions</h3><p>Tap the answer that sounds most like your last event. No wrong answers.</p></div>
+      <div><span style="color:#FFD23F">1</span><h3>Answer seven questions</h3><p>Tap the answer that sounds most like your last event. No wrong answers.</p></div>
       <div><span style="color:#2EC4B6">2</span><h3>Meet your type</h3><p>Your personality, your superpower, and the bit of your setup that costs you evenings.</p></div>
       <div><span style="color:#FF5CA8">3</span><h3>Get your evenings back</h3><p>One practical tip for your type, and an easy way to talk it through with us if you'd like.</p></div>
     </div>
@@ -288,14 +323,19 @@ export function renderPersonalityPage(site = {}) {
   <section class="pq-view" id="view-quiz" hidden aria-live="polite">
     <div class="pq-quiz pq-wrap">
       <div class="pq-progress">
-        <div class="pq-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${QUESTIONS.length}" aria-valuenow="1" id="q-bar"><span id="q-fill"></span></div>
-        <span id="q-count">1 of ${QUESTIONS.length}</span>
+        <div class="pq-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${TOTAL_QUESTIONS}" aria-valuenow="1" id="q-bar"><span id="q-fill"></span></div>
+        <span id="q-count">1 of ${TOTAL_QUESTIONS}</span>
       </div>
       <p class="pq-honest">Be honest</p>
       <h1 id="q-text" tabindex="-1"></h1>
       <div class="pq-answers" id="q-answers">
         ${LETTERS.map(
           (l, i) => `<button type="button" class="pq-answer" data-i="${i}" style="--c:${TYPES[ANSWER_TYPES[i]].colour};--s:${TYPES[ANSWER_TYPES[i]].shadow}"><b>${l}</b><span></span></button>`,
+        ).join("")}
+      </div>
+      <div class="pq-answers pq-answers-seg" id="q-seg" hidden>
+        ${SEGMENT_QUESTION.a.map(
+          ([key, label], i) => `<button type="button" class="pq-seg" data-seg="${key}" style="--c:${["#2EC4B6", "#FFD23F", "#FF5CA8"][i]};--s:${["#1B7F76", "#B38F00", "#A8306B"][i]}"><b>${LETTERS[i]}</b><span>${esc(label)}</span></button>`,
         ).join("")}
       </div>
       <div class="pq-quiz-foot">
@@ -325,11 +365,11 @@ export function renderPersonalityPage(site = {}) {
         <div class="pq-cta">
           <div>
             <h2 id="r-cta">Want to drop a few plates?</h2>
-            <p>Tell us about the event on your mind. We'll show you how we'd set up its registration, in 15 minutes, no hard sell.</p>
+            <p id="r-cta-text">Tell us about the event on your mind. We'll show you how we'd set up its registration, in 15 minutes, no hard sell.</p>
           </div>
           <div class="pq-cta-actions">
-            <a class="pq-pill pq-pill-yellow" id="r-book" href="${BOOKING_URL}" target="_blank" rel="noopener">Book a 15-minute chat</a>
-            <a class="pq-cta-link" id="r-example" href="mailto:${EXAMPLE_EMAIL}">Or send me an example</a>
+            <a class="pq-pill pq-pill-yellow" id="r-main" data-ev="book_chat_click" href="${BOOKING_URL}" target="_blank" rel="noopener">Book a 15-minute chat</a>
+            <a class="pq-cta-link" id="r-alt" data-ev="example_click" href="mailto:${EXAMPLE_EMAIL}">Or send me an example</a>
           </div>
         </div>
 
@@ -368,5 +408,5 @@ export function renderPersonalityPage(site = {}) {
   </footer>
 </div>
 <script type="application/json" id="pq-data">${safeJson(data)}</script>
-<script src="/personality-quiz.js?v=20261125b" defer></script>`;
+<script src="/personality-quiz.js?v=20261206" defer></script>`;
 }
