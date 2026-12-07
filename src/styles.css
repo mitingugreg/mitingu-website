@@ -5414,3 +5414,33 @@ h2,
   .hf4 { bottom: 12px; right: 16px; }
   .hf5 { display: none; }
 }
+
+/* Quiz 7th question: who they organise events for (6 Dec 2026) */
+.pq-answers[hidden] { display: none; }
+.pq-answers-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pq-seg {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 96px;
+  padding: 24px 26px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--c);
+  color: var(--pq-ink);
+  box-shadow: 0 6px 0 var(--s);
+  font: 600 1.15rem/1.35 Inter, system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.pq-seg b { font-family: "Bricolage Grotesque", Inter, sans-serif; font-size: 1.4rem; font-weight: 800; line-height: 1.1; }
+.pq-seg:hover { transform: translateY(-3px); box-shadow: 0 9px 0 var(--s); }
+.pq-seg:disabled { cursor: default; }
+.pq-seg.is-picked { animation: pq-bounce 0.32s ease; outline: 3px solid #ffffff; outline-offset: 3px; }
+@media (max-width: 760px) {
+  .pq-answers-seg { grid-template-columns: minmax(0, 1fr); }
+  .pq-seg { min-height: 0; padding: 18px 20px; font-size: 1.05rem; }
+}
+@media (prefers-reduced-motion: reduce) { .pq-seg, .pq-seg:hover { transition: none; transform: none; } .pq-seg.is-picked { animation: none; } }
+.pq-cta-actions .pq-pill { justify-content: center; text-align: center; }
