@@ -842,6 +842,7 @@ function renderEventAppsPage() {
         ["No idea who is actually in the room?", "Every check-in, at a booth or at the desk, lands in one live view before the first session starts."],
         ["An evening spent merging check-in lists?", "No more reconciling three laptops' worth of spreadsheets. Attendance is already attached to each registration."],
         ["Venue wi-fi down? Power cut?", "Check-in carries on. There's an offline option, and a version of the booths with battery backup."],
+        ["Booths standing idle by 10am?", "Once the arrival rush is over, the booths switch to an information point for the rest of the event: the agenda, room changes and directions, with room for sponsor or advertising messages that help them pay their way."],
       ], "info-card", "three")}
     </section>
     <section class="content-band">
@@ -1059,6 +1060,10 @@ function faqsForPath(path) {
       [
         "Do you provide onsite registration and check-in?",
         "Yes. Mitingu supports self-service registration booths and staffed registration desks, both working from the same live attendee list as the app, registration and reporting. There's also an offline option, and a version of the booths with battery backup, so check-in carries on if the venue wi-fi or power doesn't.",
+      ],
+      [
+        "Can the check-in booths be used after registration?",
+        "Yes. Once arrivals have slowed, the booths switch to an attendee information point for the rest of the event, showing the agenda, room changes and directions. Their screens can also carry sponsor or advertising messages, so the booths can earn revenue rather than stand idle.",
       ],
       [
         "Can we change the app's content during the event?",
