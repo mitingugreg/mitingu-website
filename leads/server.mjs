@@ -61,6 +61,12 @@ const PITCH_STRONG = [
   /\b(web ?design|website redesign|app development|mobile app development|outsourcing|offshore|virtual assistants?) (services?|team|agency|company)\b/i,
   /\b(reply|respond) (with )?["']?(stop|no|unsubscribe)["']?\b/i,
   /\bunsubscribe\b/i,
+  // B2B outreach that is almost always selling TO Mitingu
+  /\b(appointment[- ]setting|cold[- ](calling|call|emailing|email|outreach)|outbound (sales|marketing|lead))\b/i,
+  /\b(investor (leads|introductions|outreach|network)|connect you with investors|raise your (next )?round)\b/i,
+  /\b(directory listing|media (pack|kit)|advertising (opportunit|package|spot))\b/i,
+  /\b(save|saving|free up|give (you|your team) back)( you| your team| your)? \d+\+? ?(hours|hrs|days)\b/i,
+  /\b(reseller (programme|program|opportunity)|become (our|a) (reseller|affiliate)|sell our (product|software|service|platform))\b/i,
 ];
 const PITCH_WEAK = [
   /\b(should|shall) i send (it|this|them|that) (over|across)\b/i,
@@ -72,6 +78,15 @@ const PITCH_WEAK = [
   /\b(put|spend|invest) more (money|budget)\b/i,
   /\bfree (audit|report|analysis)\b/i,
   /\b(partnership|collaboration|business) (opportunity|proposal)\b/i,
+  // Softer cold-outreach signals (two or more are needed to flag)
+  /\b(jump on|hop on|grab|book|schedule|set up) a (quick )?(call|chat|catch[- ]up|meeting)\b/i,
+  /\b(15|fifteen|20|twenty|30|thirty) (minutes?|mins?)\b/i,
+  /\bworth a (quick )?(chat|call|conversation|look)\b/i,
+  /\b(calendly|my calendar|our calendar|book a (slot|time))\b/i,
+  /\b(quick )?question for (you|greg|your team|the team)\b/i,
+  /\b(reaching out|getting in touch) (to|about|regarding|because)\b/i,
+  /\b(are you|is mitingu|would you be) the (right|best) (person|contact)\b/i,
+  /\bhope (you'?re|this (email )?finds you) well\b/i,
 ];
 
 export function pitchReason(lead) {

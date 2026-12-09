@@ -1525,8 +1525,19 @@ h3 {
 
 .demo-form .full,
 .demo-form button,
-.form-note {
+.form-note,
+.form-intro-note {
   grid-column: 1 / -1;
+}
+
+.form-intro-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--teal);
+  background: var(--mist);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
 label {

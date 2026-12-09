@@ -1597,6 +1597,7 @@ function demoForm() {
     <input type="hidden" name="subject" value="New Mitingu demo request">
     <input type="hidden" name="from_name" value="Mitingu website">
     <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <p class="form-intro-note">This form is for event enquiries and demo requests. If you are looking to sell a product or service to Mitingu, please do not use it.</p>
     <div><label for="name">Name</label><input id="name" name="name" type="text" autocomplete="name" required></div>
     <div><label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="email" required></div>
     <div><label for="company">Company</label><input id="company" name="company" type="text" autocomplete="organization" required></div>
