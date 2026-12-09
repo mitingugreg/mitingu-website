@@ -5455,3 +5455,24 @@ h2,
 }
 @media (prefers-reduced-motion: reduce) { .pq-seg, .pq-seg:hover { transition: none; transform: none; } .pq-seg.is-picked { animation: none; } }
 .pq-cta-actions .pq-pill { justify-content: center; text-align: center; }
+
+/* No drop shadows on images, image frames or buttons anywhere on the main site (9 Dec 2026).
+   The personality quiz keeps its own chunky look. */
+.hero-visual,
+.hero-visual-card,
+.showcase-frame,
+.screenshot-frame,
+.screenshot-frame img,
+.browser-frame,
+.guide-cover,
+.hp-hero-figure img,
+.hp-shot img,
+.hp-shots img,
+.hp-shots figure:nth-child(2) img,
+.hp-story,
+.crew-photos img,
+.crew-photos figure:nth-child(2) img,
+.final-cta .button-dark,
+.hp-final .button-accent {
+  box-shadow: none;
+}
