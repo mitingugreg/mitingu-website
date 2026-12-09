@@ -61,6 +61,12 @@ const PITCH_STRONG = [
   /\b(web ?design|website redesign|app development|mobile app development|outsourcing|offshore|virtual assistants?) (services?|team|agency|company)\b/i,
   /\b(reply|respond) (with )?["']?(stop|no|unsubscribe)["']?\b/i,
   /\bunsubscribe\b/i,
+  // B2B outreach that is almost always selling TO Mitingu
+  /\b(appointment[- ]setting|cold[- ](calling|call|emailing|email|outreach)|outbound (sales|marketing|lead))\b/i,
+  /\b(investor (leads|introductions|outreach|network)|connect you with investors|raise your (next )?round)\b/i,
+  /\b(directory listing|media (pack|kit)|advertising (opportunit|package|spot))\b/i,
+  /\b(save|saving|free up|give (you|your team) back)( you| your team| your)? \d+\+? ?(hours|hrs|days)\b/i,
+  /\b(reseller (programme|program|opportunity)|become (our|a) (reseller|affiliate)|sell our (product|software|service|platform))\b/i,
 ];
 const PITCH_WEAK = [
   /\b(should|shall) i send (it|this|them|that) (over|across)\b/i,
