@@ -4999,27 +4999,27 @@ h2,
 }
 
 .button-primary {
-  box-shadow: 0 5px 0 var(--teal-deep);
+  box-shadow: none;
 }
 
 .button-dark {
-  box-shadow: 0 5px 0 var(--teal);
+  box-shadow: none;
 }
 
 .button-accent {
-  box-shadow: 0 5px 0 #B38418;
+  box-shadow: none;
 }
 
 .button-secondary {
   border: 2px solid var(--ink);
-  box-shadow: 0 5px 0 var(--ink);
+  box-shadow: none;
 }
 
 .button-outline-light {
   border: 0;
   background: #ffffff;
   color: var(--ink);
-  box-shadow: 0 5px 0 var(--teal-deep);
+  box-shadow: none;
 }
 
 .button:hover,
@@ -5137,7 +5137,7 @@ h2,
 .hp-hero-figure img {
   border: 3px solid var(--ink);
   border-radius: 20px;
-  box-shadow: 10px 10px 0 var(--q-teal);
+  box-shadow: none;
   transform: rotate(1deg);
 }
 
